@@ -5,7 +5,12 @@ from dotenv import load_dotenv
 from .document_store import DocumentManager
 from .rag_engine import RAGEngine
 #Create the Heart of the backend and a way to test if the server is alive.
+# To allow the user to ask questions and filter by document.
 load_dotenv()
+
+class QueryRequest(BaseModel):
+    question: str
+    files: List[str]
 
 app = FastAPI(title="Multi-Doc RAG Backend")
 doc_manager = DocumentManager()
@@ -48,3 +53,22 @@ async def upload_documents(files: List[UploadFile] = File(...)):
         "docs": processed_docs,
         "total_chunks": total_chunks
     }
+
+@app.post("/query")
+async def query_documents(request: QueryRequest):
+    """
+    Purpose: Retrieve answers from specific documents.
+    Logic: Pass question and filter list to RAG Engine.
+    """
+    if not request.files:
+        raise HTTPException(status_code=400, detail="No documents selected for query")
+        
+    answer, context = rag_engine.query(request.question, request.files)
+    
+    # Format sources for the frontend
+    sources = [
+        {"source": doc.metadata.get("source"), "page": doc.metadata.get("page") + 1, "content": doc.page_content}
+        for doc in context
+    ]
+    
+    return {"answer": answer, "sources": sources}
